@@ -1,0 +1,51 @@
+import os, asyncio, requests
+from aiogram import Bot, Dispatcher, types
+from aiogram.filters import Command
+
+TOKEN = "8875520802:AAG_Xuwvf3K_Znp5AflMgHPk7LYSUjK7S9M"
+API_KEY = "sk-f1d7076a7047fedfe64f3dcdebfdc0bc9536f606a3d453498ce44931011e0b68"
+AGENT_ID = "agent_ysd1DBp8kvyXzboL22-X5"
+
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
+conversations = {}
+
+def call_agent(message, chat_id):
+    history = conversations.get(chat_id, [])
+    history.append({"role": "user", "content": message})
+    if len(history) > 20: history = history[-20:]
+    r = requests.post('https://agentsworks.ru/api/agents/v1/chat/completions',
+        headers={'Authorization': f'Bearer {API_KEY}', 'Content-Type': 'application/json'},
+        json={'model': AGENT_ID, 'messages': history, 'agent_id': AGENT_ID, 'stream': False})
+    data = r.json()
+    resp = data['choices'][0]['message']['content']
+    history.append({"role": "assistant", "content": resp})
+    conversations[chat_id] = history
+    return resp
+
+@dp.message(Command("start"))
+async def start(m: types.Message):
+    await m.answer("👋 Здравствуйте! Я Военный юрист РФ.\nЗадайте любой вопрос!")
+
+@dp.message(Command("clear"))
+async def clear(m: types.Message):
+    chat_id = m.chat.id
+    if chat_id in conversations: del conversations[chat_id]
+    await m.answer("🧹 История очищена!")
+
+@dp.message()
+async def handle(m: types.Message):
+    if not m.text: return
+    await bot.send_chat_action(m.chat.id, 'typing')
+    try:
+        resp = call_agent(m.text, m.chat.id)
+        await m.answer(resp)
+    except:
+        await m.answer("😔 Ошибка. Попробуйте позже.")
+
+async def main():
+    print("Бот запущен!")
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
